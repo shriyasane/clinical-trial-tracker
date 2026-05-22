@@ -204,7 +204,7 @@ function App() {
         </div>
       </section>
 
-      <section className="workspace-grid">
+      <section className={`workspace-grid ${activeTab === "compare" ? "compare-mode" : ""}`}>
         <div className="results-pane">
           <div className="tabs" role="tablist" aria-label="Trial result views">
             <button className={activeTab === "results" ? "active" : ""} onClick={() => setActiveTab("results")} type="button">Results</button>
@@ -239,7 +239,9 @@ function App() {
           )}
         </div>
 
-        <DetailPanel trial={selectedTrial} watched={Boolean(selectedTrial && watchlist[selectedTrial.id])} onWatch={toggleWatchlist} />
+        {activeTab !== "compare" && (
+          <DetailPanel trial={selectedTrial} watched={Boolean(selectedTrial && watchlist[selectedTrial.id])} onWatch={toggleWatchlist} />
+        )}
       </section>
     </main>
   );
@@ -378,43 +380,120 @@ function ComparePanel({ trials, onRemove }) {
   }
 
   const rows = [
+    ["NCT ID", (trial) => <a href={trial.url} target="_blank" rel="noreferrer">{trial.nctId}</a>],
+    ["Official title", (trial) => trial.officialTitle],
+    ["Brief summary", (trial) => <p className="compare-long-text">{trial.briefSummary}</p>],
     ["Phase", (trial) => trial.phase],
     ["Status", (trial) => trial.status],
-    ["Sponsor", (trial) => trial.sponsor],
+    ["Study type", (trial) => trial.studyType || "Not listed"],
+    ["Sponsor", (trial) => <CompareList items={[`${trial.sponsor}${trial.sponsorType ? ` (${trial.sponsorType})` : ""}`]} />],
+    ["Collaborators", (trial) => <CompareList items={trial.collaborators.map((item) => `${item.name}${item.class ? ` (${item.class})` : ""}`)} />],
     ["Enrollment", (trial) => trial.enrollment?.toLocaleString() ?? "Not listed"],
-    ["Start", (trial) => trial.startDate],
-    ["Completion", (trial) => trial.completionDate],
-    ["Conditions", (trial) => trial.conditions.join(", ") || "Not listed"],
-    ["Interventions", (trial) => trial.interventionNames.join(", ") || "Not listed"],
-    ["Primary outcomes", (trial) => trial.primaryOutcomes.map((item) => item.measure).join(", ") || "Not listed"]
+    ["Study design", (trial) => <CompareList items={[
+      trial.allocation,
+      trial.interventionModel,
+      trial.masking,
+      trial.primaryPurpose,
+      trial.observationalModel,
+      trial.timePerspective
+    ].filter(Boolean)} />],
+    ["Start date", (trial) => trial.startDate],
+    ["Primary completion date", (trial) => trial.primaryCompletionDate],
+    ["Completion date", (trial) => trial.completionDate],
+    ["Last updated", (trial) => trial.lastUpdatedDate],
+    ["Has results", (trial) => trial.hasResults ? "Yes" : "No"],
+    ["Conditions", (trial) => <CompareList items={trial.conditions} />],
+    ["Interventions", (trial) => <CompareList items={trial.interventions.map((item) => `${item.type ? `${item.type}: ` : ""}${item.name}`)} />],
+    ["Primary outcomes", (trial) => <CompareOutcomes outcomes={trial.primaryOutcomes} />],
+    ["Eligibility criteria", (trial) => <p className="compare-long-text preline">{trial.eligibilityCriteria}</p>],
+    ["Locations", (trial) => <CompareLocations locations={trial.locations} locationCount={trial.locationCount} />]
   ];
 
   return (
-    <div className="compare-table-wrap">
-      <table className="compare-table">
-        <thead>
-          <tr>
-            <th>Field</th>
-            {trials.map((trial) => (
-              <th key={trial.id}>
-                <button type="button" className="mini-remove" onClick={() => onRemove(trial.id)} aria-label={`Remove ${trial.nctId} from comparison`}>
-                  <X size={14} />
-                </button>
-                {trial.nctId}
-                <span>{trial.briefTitle}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, getValue]) => (
-            <tr key={label}>
-              <td>{label}</td>
-              {trials.map((trial) => <td key={`${trial.id}-${label}`}>{getValue(trial)}</td>)}
+    <div className="compare-workspace">
+      <div className="compare-heading">
+        <div>
+          <span>{trials.length} of 3 selected</span>
+          <h2>Full Trial Comparison</h2>
+        </div>
+        <p>Use the result cards to add or remove studies. Long-form fields are shown in full for side-by-side review.</p>
+      </div>
+      <div className="compare-table-wrap">
+        <table className="compare-table">
+          <thead>
+            <tr>
+              <th>Field</th>
+              {trials.map((trial) => (
+                <th key={trial.id}>
+                  <button type="button" className="mini-remove" onClick={() => onRemove(trial.id)} aria-label={`Remove ${trial.nctId} from comparison`}>
+                    <X size={14} />
+                  </button>
+                  <span className="compare-nct">{trial.nctId}</span>
+                  <strong>{trial.briefTitle}</strong>
+                  <div className="compare-badges">
+                    <StatusBadge value={trial.status} />
+                    <PhaseBadge value={trial.phase} />
+                  </div>
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([label, getValue]) => (
+              <tr key={label}>
+                <td>{label}</td>
+                {trials.map((trial) => <td key={`${trial.id}-${label}`}>{getValue(trial)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CompareList({ items }) {
+  const cleanItems = items.filter(Boolean);
+  if (!cleanItems.length) return "Not listed";
+
+  return (
+    <ul className="compare-list">
+      {cleanItems.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}
+    </ul>
+  );
+}
+
+function CompareOutcomes({ outcomes }) {
+  if (!outcomes.length) return "No primary outcomes listed.";
+
+  return (
+    <div className="compare-outcomes">
+      {outcomes.map((outcome, index) => (
+        <div key={`${outcome.measure}-${index}`}>
+          <strong>{outcome.measure}</strong>
+          {outcome.timeFrame && <span>{outcome.timeFrame}</span>}
+          {outcome.description && <p>{outcome.description}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CompareLocations({ locations, locationCount }) {
+  if (!locations.length) return "No location data listed.";
+
+  return (
+    <div>
+      <p className="compare-location-count">{locationCount} total locations</p>
+      <ul className="compare-list">
+        {locations.map((location, index) => (
+          <li key={`${location.facility}-${index}`}>
+            <strong>{location.facility || "Facility not listed"}</strong>
+            <span>{[location.city, location.state, location.country].filter(Boolean).join(", ")}</span>
+            {location.status && <em>{location.status}</em>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
